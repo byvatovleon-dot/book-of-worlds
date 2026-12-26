@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Книга Миров: Пиксельная Песочница</title>
+  <script src="/sdk.js"></script>
+  <style>
+    * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; box-sizing: border-box; }
+    body {
+      margin: 0; background: #0f0f1a; color: white; font-family: 'Courier New', monospace;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: 100vh; overflow: hidden; touch-action: none;
+    }
+    #scaler { display: flex; flex-direction: column; align-items: center; transform-origin: center center; }
+    .game-container { position: relative; border: 4px solid #4a4e69; box-shadow: 0 0 30px rgba(0,0,0,0.9); }
+    canvas#world { display: block; background: #2b2d42; cursor: crosshair; image-rendering: pixelated; }
+    #book {
+      position: absolute; top: 10px; right: 10px; width: 44px; height: 54px;
+      background: #781d1d; border: 4px solid #4a0e0e; border-left: 10px solid #3a0808;
+      box-shadow: 4px 4px 0 rgba(0,0,0,0.6); transition: all 0.2s steps(4);
+      overflow: hidden; cursor: pointer; z-index: 10;
+    }
+    #book .clasp { position: absolute; right: -2px; top: 18px; width: 12px; height: 10px; background: #ffd166; border: 2px solid #b8860b; }
+    #book .spread { display: none; width: 100%; height: 100%; flex-direction: column; justify-content: space-between; color: #2b1d12; font-size: 11px; line-height: 1.25; }
+    #book:hover, #book.opened {
+      width: 460px; height: 285px;
+      background: linear-gradient(90deg, #f4e4bc 0%, #f4e4bc 48%, #c9ad7f 50%, #f4e4bc 52%, #f4e4bc 100%);
+      border: 5px solid #5c1616; padding: 8px 10px; box-shadow: inset 0 0 18px #c9ad7f, 6px 6px 0 rgba(0,0,0,0.75); cursor: default;
+    }
+    #book:hover .clasp, #book.opened .clasp { display: none; }
+    #book:hover .spread, #book.opened .spread { display: flex; }
+    .pages-row { display: flex; gap: 14px; height: 230px; }
+    .page-half { flex: 1; overflow: hidden; }
+    .page-half h4 { margin: 0 0 6px 0; border-bottom: 2px dashed #8c6239; padding-bottom: 3px; color: #781d1d; font-size: 12px; display: flex; justify-content: space-between; }
+    .close-book { background: #781d1d; color: #f4e4bc; border: none; font-family: inherit; font-weight: bold; cursor: pointer; padding: 0 5px; }
+    .book-footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #b08968; padding-top: 4px; font-weight: bold; color: #5c1616; }
+    .page-btn { background: #d4b886; border: 2px solid #781d1d; color: #3d2b1f; font-family: inherit; font-weight: bold; font-size: 11px; padding: 2px 8px; cursor: pointer; }
+    .page-btn:hover { background: #781d1d; color: #f4e4bc; }
+    .mini-card { display: flex; align-items: center; gap: 6px; background: rgba(140, 98, 57, 0.14); border: 1px solid #b08968; padding: 4px; margin-bottom: 5px; }
+    .mini-card canvas { image-rendering: pixelated; background: #2b2d42; border: 1px solid #5c1616; flex-shrink: 0; }
+    .toolbar { display: flex; gap: 5px; background: #22223b; padding: 8px; border: 4px solid #4a4e69; border-top: none; flex-wrap: wrap; justify-content: center; width: 608px; }
+    .toolbar button { display: flex; align-items: center; gap: 5px; background: #3a3d5b; color: white; border: 2px solid #1a1a2e; padding: 4px 7px; cursor: pointer; font-family: inherit; font-weight: bold; font-size: 11px; }
+    .toolbar button:hover { background: #565a82; }
+    .toolbar button.active { border-color: #ffd166; background: #2b59c3; }
+    .toolbar button.reward-btn { border-color: #ff9f1c; background: #6a040f; }
+    .toolbar button canvas { image-rendering: pixelated; background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.2); }
+  </style>
+</head>
+<body oncontextmenu="return false;">
+  <div id="scaler">
+    <div class="game-container">
+      <canvas id="world" width="600" height="390"></canvas>
+      <div id="book">
+        <div class="clasp"></div>
+        <div class="spread">
+          <div class="pages-row">
+            <div class="page-half" id="left-page"></div>
+            <div class="page-half" id="right-page"></div>
+          </div>
+          <div class="book-footer">
+            <button class="page-btn" id="prev-page">&lt; Назад</button>
+            <span id="page-num">Разворот 1 / 2</span>
+            <button class="page-btn" id="next-page">Вперёд &gt;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar" id="toolbar">
+      <button class="active" data-tool="grass"><canvas width="20" height="20"></canvas>Трава</button>
+      <button data-tool="water"><canvas width="20" height="20"></canvas>Вода</button>
+      <button data-tool="stone"><canvas width="20" height="20"></canvas>Стена</button>
+      <button data-tool="human"><canvas width="20" height="20"></canvas>Рыцарь</button>
+      <button data-tool="elf"><canvas width="20" height="20"></canvas>Эльф</button>
+      <button data-tool="orc"><canvas width="20" height="20"></canvas>Орк</button>
+      <button class="reward-btn" data-tool="dragon" id="dragon-btn"><canvas width="20" height="20"></canvas>Дракон (🎬)</button>
+      <button data-tool="lightning"><canvas width="20" height="20"></canvas>Молния</button>
+      <button data-tool="heal"><canvas width="20" height="20"></canvas>Хил</button>
+      <button class="reward-btn" id="armageddon-btn">☄️ Шторм (🎬)</button>
+      <button data-tool="erase"><canvas width="20" height="20"></canvas>Ластик</button>
+      <button id="weather-btn">☀️ Ясно</button>
+      <button id="clear-btn">🧹 Очистить</button>
+    </div>
+  </div>
+  <script>
+    let ysdk = null, isPaused = false, dragonCharges = 0, firstAdShown = false;
+
+    if (typeof YaGames !== 'undefined') {
+      YaGames.init().then(_ysdk => {
+        ysdk = _ysdk;
+        if (ysdk.features && ysdk.features.LoadingAPI) ysdk.features.LoadingAPI.ready();
+      }).catch(() => {});
+    }
+
+    // Полноэкранная реклама с автоматической паузой игры
+    function showInterstitial(onDone) {
+      if (ysdk && ysdk.adv) {
+        ysdk.adv.showFullscreenAdv({
+          callbacks: {
+            onOpen: () => { isPaused = true; },
+            onClose: () => { isPaused = false; if (onDone) onDone(); },
+            onError: () => { isPaused = false; if (onDone) onDone(); }
+          }
+        });
+      } else if (onDone) {
+        onDone();
+      }
+    }
+
+    // Реклама за вознаграждение с паузой
+    function showRewarded(onReward) {
+      if (ysdk && ysdk.adv) {
+        ysdk.adv.showRewardedVideo({
+          callbacks: {
+            onOpen: () => { isPaused = true; },
+            onRewarded: () => { if (onReward) onReward(); },
+            onClose: () => { isPaused = false; },
+            onError: () => { isPaused = false; }
+          }
+        });
+      } else if (onReward) {
+        onReward();
+      }
+    }
+
+    const scaler = document.getElementById('scaler');
+    function resizeGame() {
+      const s = Math.min(1.4, Math.min((window.innerWidth - 16) / 616, (window.innerHeight - 16) / 510));
+      scaler.style.transform = `scale(${Math.max(0.45, s)})`;
+    }
+    window.addEventListener('resize', resizeGame);
+    resizeGame();
+
+    const canvas = document.getElementById('world'), ctx = canvas.getContext('2d');
+    const book = document.getElementById('book'), leftPage = document.getElementById('left-page');
+    const rightPage = document.getElementById('right-page'), pageNum = document.getElementById('page-num');
+    const buttons = document.querySelectorAll('#toolbar button[data-tool]');
+    const weatherBtn = document.getElementById('weather-btn'), dragonBtn = document.getElementById('dragon-btn');
+
+    const TILE = 30, COLS = canvas.width / TILE, ROWS = canvas.height / TILE;
+    let tool = 'grass', spreadIndex = 0, weatherMode = 0, flashAlpha = 0, pointerDown = false;
+    let mx = 0, my = 0, frame = 0, shake = 0;
+    let grid = Array.from({ length: ROWS }, () => Array(COLS).fill(1));
+    let entities = [], particles = [], arrows = [], bolts = [];
+    let rain = Array.from({ length: 70 }, () => ({ x: Math.random() * 600, y: Math.random() * 390, l: 8 + Math.random() * 6 }));
+
+    const TYPES = {
+      human: { name: 'Паладин', team: 'order', hp: 120, dmg: 15, spd: 1.5, range: 28, lore: 'Щит и меч. Блокирует урон и отбрасывает врагов.' },
+      elf: { name: 'Эльф-рейнджер', team: 'order', hp: 85, dmg: 17, spd: 1.9, range: 160, lore: 'Стреляет издалека. В дождь стрелы летят медленнее.' },
+      orc: { name: 'Вождь Орков', team: 'chaos', hp: 175, dmg: 24, spd: 1.3, range: 30, lore: 'Тяжёлый топор. Яростно крушит всё на своём пути.' },
+      dragon: { name: 'Красный Дракон', team: 'dragon', hp: 420, dmg: 38, spd: 1.7, range: 110, lore: 'Древний ящер. Дышит огнём, враждебен ко всем!' }
+    };
+    const BLOCKS = {
+      0: '<b>Пустота</b><br>Бездна. Непроходима.',
+      1: '<b>Зелёный луг</b><br>Твёрдая земля для битв.',
+      2: '<b>Глубокая вода</b><br>Непроходима. Бойцы не плавают.',
+      3: '<b>Каменная стена</b><br>Останавливает воинов и стрелы.'
+    };
+
+    function drawModel(c, u, animFrame, scale = 1.35) {
+      c.save(); c.translate(Math.round(u.x), Math.round(u.y)); c.scale(scale, scale);
+      const bob = u.moving ? Math.abs(Math.sin(animFrame * 0.3)) * -2.2 : Math.sin(animFrame * 0.08) * 0.6;
+      const capeWave = u.moving ? Math.sin(animFrame * 0.4) * 2 : Math.sin(animFrame * 0.1) * 0.8;
+      c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(-7, 7, 14, 3);
+      c.scale(u.dir || 1, 1); c.translate(0, bob);
+      const swing = (u.cd || 0) > 24 ? 1.1 : 0;
+
+      if (u.type === 'human') {
+        c.fillStyle = '#c1121f'; c.fillRect(-8, -3 + capeWave * 0.4, 4, 9);
+        c.fillStyle = '#495057'; c.fillRect(-4, 4, 3, 4); c.fillRect(1, 4, 3, 4);
+        c.fillStyle = '#2b59c3'; c.fillRect(-5, -4, 10, 8);
+        c.fillStyle = '#ffd166'; c.fillRect(-5, 1, 10, 2);
+        c.fillStyle = '#adb5bd'; c.fillRect(-6, -5, 4, 4);
+        c.fillStyle = '#ffcdb2'; c.fillRect(-4, -10, 8, 6);
+        c.fillStyle = '#dee2e6'; c.fillRect(-5, -12, 10, 4);
+        c.fillStyle = '#c1121f'; c.fillRect(-3, -15, 5, 3);
+        c.fillStyle = '#000'; c.fillRect(1, -8, 2, 2);
+        c.fillStyle = '#adb5bd'; c.fillRect(-7, -3, 3, 7);
+        c.save(); c.translate(5, -1); c.rotate(swing);
+        c.fillStyle = '#f8f9fa'; c.fillRect(0, -11, 2, 11);
+        c.fillStyle = '#ffd166'; c.fillRect(-2, -1, 6, 2); c.restore();
+      } else if (u.type === 'elf') {
+        c.fillStyle = '#1b4332'; c.fillRect(-8, -3 + capeWave * 0.5, 4, 9);
+        c.fillStyle = '#582f0e'; c.fillRect(-4, 4, 3, 4); c.fillRect(1, 4, 3, 4);
+        c.fillStyle = '#40916c'; c.fillRect(-5, -4, 10, 8);
+        c.fillStyle = '#ffe5d9'; c.fillRect(-4, -10, 8, 6);
+        c.fillStyle = '#ffd166'; c.fillRect(-5, -11, 9, 3); c.fillRect(-5, -9, 2, 5);
+        c.fillStyle = '#2d6a4f'; c.fillRect(-6, -12, 8, 3);
+        c.fillStyle = '#00b4d8'; c.fillRect(1, -8, 2, 2);
+        c.save(); c.translate(5, -1); c.rotate(swing * 0.35);
+        c.fillStyle = '#bc6c25'; c.fillRect(1, -7, 2, 14);
+        c.fillStyle = '#fff'; c.fillRect(-1, -6, 1, 12); c.restore();
+      } else if (u.type === 'orc') {
+        c.fillStyle = '#3d0c11'; c.fillRect(-8, -3 + capeWave * 0.4, 4, 8);
+        c.fillStyle = '#2b1d12'; c.fillRect(-5, 4, 4, 4); c.fillRect(1, 4, 4, 4);
+        c.fillStyle = '#4a4e69'; c.fillRect(-6, -5, 12, 9);
+        c.fillStyle = '#55a630'; c.fillRect(-5, -12, 10, 7);
+        c.fillStyle = '#d00000'; c.fillRect(-3, -15, 5, 3);
+        c.fillStyle = '#ffba08'; c.fillRect(1, -9, 2, 2);
+        c.fillStyle = '#fff'; c.fillRect(3, -7, 2, 3);
+        c.save(); c.translate(6, -1); c.rotate(swing);
+        c.fillStyle = '#7f4f24'; c.fillRect(0, -12, 3, 13);
+        c.fillStyle = '#adb5bd'; c.fillRect(2, -12, 5, 6); c.restore();
+      } else if (u.type === 'dragon') {
+        const wingY = Math.sin(animFrame * 0.25) * 4;
+        c.fillStyle = '#9d0208'; c.fillRect(-10, -12 + wingY, 9, 8);
+        c.fillStyle = '#d00000'; c.fillRect(-13, 1, 7, 4); c.fillRect(-7, -5, 14, 10);
+        c.fillStyle = '#ffba08'; c.fillRect(-4, -2, 8, 6);
+        c.fillStyle = '#d00000'; c.fillRect(3, -12, 9, 7);
+        c.fillStyle = '#f4e4bc'; c.fillRect(2, -15, 3, 3);
+        c.fillStyle = '#ffd166'; c.fillRect(8, -10, 2, 2);
+      }
+      c.restore();
+    }
+    function makeCardHTML(key) {
+      const p = TYPES[key];
+      const side = p.team === 'order' ? 'Свет' : (p.team === 'chaos' ? 'Хаос' : 'Босс');
+      return `<div class="mini-card"><canvas data-unit="${key}" width="32" height="32"></canvas><div><b>${p.name}</b> [${side}]<br>❤️${p.hp} | ⚔️${p.dmg} | 👟${p.spd}<br><i>${p.lore}</i></div></div>`;
+    }
+
+    function renderBookPages() {
+      pageNum.innerText = `Разворот ${spreadIndex + 1} / 2`;
+      if (spreadIndex === 0) {
+        leftPage.innerHTML = `<h4>Свиток Карты</h4><div id="inspect-box">Нажми на карту или бойца.</div>`;
+        rightPage.innerHTML = `<h4>Союз Света <button class="close-book" id="close-book-btn">✕</button></h4>${makeCardHTML('human')}${makeCardHTML('elf')}`;
+      } else {
+        leftPage.innerHTML = `<h4>Хаос и Боссы</h4>${makeCardHTML('orc')}${makeCardHTML('dragon')}`;
+        rightPage.innerHTML = `<h4>Магия и Стихии <button class="close-book" id="close-book-btn">✕</button></h4><b>⚡ Молния:</b> 90 урона и удар.<br><br><b>☄️ Шторм (🎬):</b> 8 молний по всей карте!<br><br><b>🐉 Дракон (🎬):</b> призыв босса за ролик.`;
+      }
+      document.querySelectorAll('#book canvas[data-unit]').forEach(cv => {
+        drawModel(cv.getContext('2d'), { type: cv.dataset.unit, x: 16, y: 20, dir: 1 }, 0, 1.2);
+      });
+      const closeBtn = document.getElementById('close-book-btn');
+      if (closeBtn) closeBtn.onclick = (e) => { e.stopPropagation(); book.classList.remove('opened'); };
+      updateInspect();
+    }
+
+    book.addEventListener('pointerdown', (e) => { if (!book.classList.contains('opened')) { book.classList.add('opened'); e.stopPropagation(); } });
+    document.getElementById('prev-page').onclick = (e) => { e.stopPropagation(); spreadIndex = (spreadIndex + 1) % 2; renderBookPages(); };
+    document.getElementById('next-page').onclick = (e) => { e.stopPropagation(); spreadIndex = (spreadIndex + 1) % 2; renderBookPages(); };
+    renderBookPages();
+
+    weatherBtn.onclick = () => {
+      weatherMode = (weatherMode + 1) % 3;
+      weatherBtn.innerText = ['☀️ Ясно', '🌧️ Дождь', '⛈️ Гроза'][weatherMode];
+    };
+
+    // Шторм молний за просмотр рекламы
+    document.getElementById('armageddon-btn').onclick = () => {
+      showRewarded(() => {
+        for (let k = 0; k < 8; k++) {
+          setTimeout(() => {
+            strikeLightning(40 + Math.random() * (canvas.width - 80), 40 + Math.random() * (canvas.height - 80));
+          }, k * 140);
+        }
+      });
+    };
+
+    // Очистка мира с показом полноэкранной рекламы
+    document.getElementById('clear-btn').onclick = () => {
+      showInterstitial(() => {
+        grid = Array.from({ length: ROWS }, () => Array(COLS).fill(1));
+        entities = []; arrows = []; particles = []; bolts = [];
+      });
+    };
+
+    function updateDragonBtn() {
+      const span = dragonBtn.querySelector('span');
+      if (span) span.innerText = dragonCharges > 0 ? `Дракон (${dragonCharges})` : 'Дракон (🎬)';
+    }
+
+    buttons.forEach(b => {
+      const t = b.dataset.tool, label = b.innerText;
+      b.innerHTML = `<canvas width="20" height="20"></canvas><span>${label}</span>`;
+      const ic = b.querySelector('canvas').getContext('2d');
+      if (t === 'grass') { ic.fillStyle = '#386641'; ic.fillRect(0, 0, 20, 20); ic.fillStyle = '#6a994e'; ic.fillRect(4, 5, 2, 4); ic.fillRect(13, 12, 2, 4); }
+      else if (t === 'water') { ic.fillStyle = '#0077b6'; ic.fillRect(0, 0, 20, 20); ic.fillStyle = '#48cae4'; ic.fillRect(4, 7, 8, 2); ic.fillRect(8, 13, 7, 2); }
+      else if (t === 'stone') { ic.fillStyle = '#6c757d'; ic.fillRect(0, 0, 20, 20); ic.strokeStyle = '#343a40'; ic.strokeRect(1, 1, 18, 18); }
+      else if (t === 'lightning') { ic.fillStyle = '#ffd166'; ic.fillRect(10, 2, 4, 6); ic.fillRect(7, 7, 6, 4); ic.fillRect(9, 11, 3, 7); }
+      else if (t === 'heal') { ic.fillStyle = '#00ff88'; ic.fillRect(8, 3, 4, 14); ic.fillRect(3, 8, 14, 4); }
+      else if (t === 'erase') { ic.fillStyle = '#e63946'; ic.fillRect(4, 4, 3, 3); ic.fillRect(7, 7, 3, 3); ic.fillRect(10, 10, 3, 3); ic.fillRect(13, 13, 3, 3); ic.fillRect(13, 4, 3, 3); ic.fillRect(10, 7, 3, 3); ic.fillRect(7, 10, 3, 3); ic.fillRect(4, 13, 3, 3); }
+      else if (TYPES[t]) drawModel(ic, { type: t, x: 10, y: 12, dir: 1 }, 0, 0.85);
+
+      b.onclick = () => {
+        if (t === 'dragon' && dragonCharges <= 0) {
+          showRewarded(() => { dragonCharges += 2; updateDragonBtn(); selectTool(b, t); });
+          return;
+        }
+        selectTool(b, t);
+      };
+    });
+
+    function selectTool(btn, t) { buttons.forEach(x => x.classList.remove('active')); btn.classList.add('active'); tool = t; }
+    function getPointerPos(e) { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height) }; }
+    canvas.addEventListener('pointerdown', e => {
+      if (!firstAdShown) { firstAdShown = true; showInterstitial(); }
+      book.classList.remove('opened'); pointerDown = true;
+      const pos = getPointerPos(e); mx = pos.x; my = pos.y; act(pos.x, pos.y, true); updateInspect();
+    });
+    window.addEventListener('pointerup', () => pointerDown = false);
+    canvas.addEventListener('pointermove', e => { const pos = getPointerPos(e); mx = pos.x; my = pos.y; if (pointerDown) act(pos.x, pos.y, false); updateInspect(); });
+    function spawnParticles(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        let a = Math.random() * Math.PI * 2, s = 1.2 + Math.random() * 2.8;
+        particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 15 + Math.random() * 10, color });
+      }
+    }
+    function strikeLightning(x, y) {
+      bolts.push({ x, y, life: 10 }); flashAlpha = 0.45; shake = 7;
+      spawnParticles(x, y, '#ffd166', 18); spawnParticles(x, y, '#48cae4', 12);
+      for (let u of entities) {
+        if (Math.hypot(u.x - x, u.y - y) < 45) {
+          u.hp -= 90; let a = Math.atan2(u.y - y, u.x - x); u.kx = Math.cos(a) * 8; u.ky = Math.sin(a) * 8;
+        }
+      }
+    }
+    function castHeal(x, y) {
+      spawnParticles(x, y, '#00ff88', 20);
+      for (let u of entities) { if (Math.hypot(u.x - x, u.y - y) < 55) { u.hp = Math.min(u.maxHp, u.hp + 50); spawnParticles(u.x, u.y - 8, '#ffd166', 5); } }
+    }
+    function isWalkable(tile) { return tile === 1; }
+    function act(x, y, click) {
+      const c = Math.floor(x / TILE), row = Math.floor(y / TILE);
+      if (c < 0 || c >= COLS || row < 0 || row >= ROWS) return;
+      if (tool === 'grass') grid[row][c] = 1;
+      else if (tool === 'water') grid[row][c] = 2;
+      else if (tool === 'stone') grid[row][c] = 3;
+      else if (tool === 'lightning' && click) strikeLightning(x, y);
+      else if (tool === 'heal' && click) castHeal(x, y);
+      else if (tool === 'erase') { grid[row][c] = 0; entities = entities.filter(u => Math.hypot(u.x - x, u.y - y) > 20); }
+      else if (click && TYPES[tool] && isWalkable(grid[row][c])) {
+        if (tool === 'dragon') { if (dragonCharges <= 0) return; dragonCharges--; updateDragonBtn(); }
+        const p = TYPES[tool];
+        entities.push({ type: tool, ...p, maxHp: p.hp, x, y, vx: 0, vy: 0, kx: 0, ky: 0, dir: 1, cd: 0, kills: 0, state: 'Бродит' });
+        spawnParticles(x, y, '#ffd166', 10);
+      }
+    }
+    function updateInspect() {
+      const box = document.getElementById('inspect-box'); if (!box) return;
+      const u = entities.find(e => Math.hypot(e.x - mx, e.y - my) < 20);
+      if (u) {
+        const side = u.team === 'order' ? 'Свет' : (u.team === 'chaos' ? 'Хаос' : 'Одиночка');
+        box.innerHTML = `<b>${u.name}</b><br>❤️ HP: ${Math.ceil(u.hp)}/${u.maxHp}<br>⚔️ Урон: ${u.dmg} | 💀 Побед: ${u.kills}<br>🚩 Союз: ${side}<br>⚡ ${u.state}<br><br><i>${u.lore}</i>`;
+        return;
+      }
+      const c = Math.floor(mx / TILE), r = Math.floor(my / TILE);
+      if (c >= 0 && c < COLS && r >= 0 && r < ROWS) box.innerHTML = `${BLOCKS[grid[r][c]]}<br><br>Живых бойцов: <b>${entities.length}</b>`;
+    }
+    function hasLineOfSight(x1, y1, x2, y2) {
+      const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 10);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps, cx = Math.floor((x1 + (x2 - x1) * t) / TILE), cy = Math.floor((y1 + (y2 - y1) * t) / TILE);
+        if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS || grid[cy][cx] === 3 || grid[cy][cx] === 0) return false;
+      }
+      return true;
+    }
+    function update() {
+      if (isPaused) return; // Пауза на время рекламы
+      if (shake > 0) shake--; if (flashAlpha > 0) flashAlpha -= 0.04;
+      if (weatherMode > 0) {
+        for (let d of rain) { d.x -= 2; d.y += 7; if (d.y > canvas.height) { d.y = -10; d.x = Math.random() * (canvas.width + 60); } }
+        if (weatherMode === 2 && Math.random() < 0.008) strikeLightning(30 + Math.random() * (canvas.width - 60), 30 + Math.random() * (canvas.height - 60));
+      }
+      for (let i = bolts.length - 1; i >= 0; i--) { bolts[i].life--; if (bolts[i].life <= 0) bolts.splice(i, 1); }
+      for (let i = particles.length - 1; i >= 0; i--) { let p = particles[i]; p.x += p.vx; p.y += p.vy; p.life--; if (p.life <= 0) particles.splice(i, 1); }
+      for (let i = arrows.length - 1; i >= 0; i--) {
+        let ar = arrows[i]; ar.x += ar.vx; ar.y += ar.vy; ar.life--;
+        if (ar.fire) spawnParticles(ar.x, ar.y, '#ff9f1c', 1);
+        let c = Math.floor(ar.x / TILE), r = Math.floor(ar.y / TILE);
+        if (c < 0 || c >= COLS || r < 0 || r >= ROWS || grid[r][c] === 3 || ar.life <= 0) { arrows.splice(i, 1); continue; }
+        for (let u of entities) {
+          if (u !== ar.owner && u.team !== ar.team && Math.hypot(u.x - ar.x, u.y - ar.y) < 16) {
+            u.hp -= ar.dmg; u.kx += ar.vx * 0.4; u.ky += ar.vy * 0.4;
+            spawnParticles(u.x, u.y, ar.fire ? '#ff5400' : '#e63946', 7);
+            if (u.hp <= 0 && ar.owner) { ar.owner.kills++; ar.owner.dmg += 2; }
+            arrows.splice(i, 1); break;
+          }
+        }
+      }
+      for (let i = entities.length - 1; i >= 0; i--) {
+        let u = entities[i]; if (u.cd > 0) u.cd--;
+        let target = null, dist = 240;
+        for (let o of entities) {
+          if (o !== u && o.team !== u.team) {
+            let d = Math.hypot(o.x - u.x, o.y - u.y);
+            if (d < dist && hasLineOfSight(u.x, u.y, o.x, o.y)) { dist = d; target = o; }
+          }
+        }
+        if (target) {
+          let a = Math.atan2(target.y - u.y, target.x - u.x);
+          if (dist > u.range) { u.state = 'В атаке!'; u.vx = Math.cos(a) * u.spd; u.vy = Math.sin(a) * u.spd; }
+          else {
+            u.state = 'Сражается'; u.vx = 0; u.vy = 0; u.dir = target.x >= u.x ? 1 : -1;
+            if (u.cd === 0) {
+              u.cd = 38;
+              if (u.type === 'elf' || u.type === 'dragon') {
+                let isFire = u.type === 'dragon', spd = isFire ? 5.5 : (weatherMode > 0 ? 4.8 : 6.2);
+                arrows.push({ x: u.x, y: u.y - 3, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, dmg: u.dmg, team: u.team, owner: u, life: 40, fire: isFire });
+              } else {
+                target.hp -= u.dmg; target.kx = Math.cos(a) * 5; target.ky = Math.sin(a) * 5; shake = 3;
+                spawnParticles(target.x, target.y, '#e63946', 8); spawnParticles((u.x + target.x) / 2, (u.y + target.y) / 2, '#ffd166', 5);
+                if (target.hp <= 0) { u.kills++; u.dmg += 3; u.hp = Math.min(u.maxHp, u.hp + 20); }
+              }
+            }
+          }
+        } else {
+          u.state = 'Патрулирует';
+          if (Math.random() < 0.03) { let a = Math.random() * Math.PI * 2; u.vx = Math.cos(a) * u.spd * 0.5; u.vy = Math.sin(a) * u.spd * 0.5; }
+        }
+        if (u.vx > 0.1) u.dir = 1; else if (u.vx < -0.1) u.dir = -1;
+        u.moving = Math.hypot(u.vx, u.vy) > 0.1;
+        if (u.moving && frame % 12 === 0) particles.push({ x: u.x, y: u.y + 8, vx: -u.vx * 0.3, vy: -0.4, life: 10, color: '#a3b18a' });
+        let moveX = u.vx + u.kx, moveY = u.vy + u.ky; u.kx *= 0.7; u.ky *= 0.7;
+        let colX = Math.floor((u.x + moveX) / TILE), rowCurr = Math.floor(u.y / TILE);
+        if (colX >= 0 && colX < COLS && isWalkable(grid[rowCurr][colX])) u.x += moveX; else u.vx *= -1;
+        let colCurr = Math.floor(u.x / TILE), rowY = Math.floor((u.y + moveY) / TILE);
+        if (rowY >= 0 && rowY < ROWS && isWalkable(grid[rowY][colCurr])) u.y += moveY; else u.vy *= -1;
+        u.x = Math.max(14, Math.min(canvas.width - 14, u.x)); u.y = Math.max(14, Math.min(canvas.height - 14, u.y));
+        if (u.hp <= 0) { spawnParticles(u.x, u.y, '#d00000', 16); entities.splice(i, 1); }
+      }
+    }
+    function draw() {
+      ctx.save(); if (shake > 0) ctx.translate((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          let t = grid[r][c], px = c * TILE, py = r * TILE;
+          if (t === 1) { ctx.fillStyle = '#386641'; ctx.fillRect(px, py, TILE, TILE); ctx.fillStyle = '#6a994e'; ctx.fillRect(px + 6, py + 8, 3, 5); ctx.fillRect(px + 20, py + 18, 3, 5); }
+          else if (t === 2) { ctx.fillStyle = '#0077b6'; ctx.fillRect(px, py, TILE, TILE); ctx.fillStyle = '#48cae4'; ctx.fillRect(px + 6 + Math.sin(frame * 0.05 + c) * 3, py + 11, 10, 3); }
+          else if (t === 3) { ctx.fillStyle = '#6c757d'; ctx.fillRect(px, py, TILE, TILE); ctx.strokeStyle = '#495057'; ctx.lineWidth = 2; ctx.strokeRect(px + 1, py + 1, TILE - 2, TILE - 2); }
+        }
+      }
+      for (let u of entities) {
+        drawModel(ctx, u, frame, u.type === 'dragon' ? 1.6 : 1.35);
+        if (u.kills > 0) { ctx.fillStyle = '#ffd166'; ctx.fillRect(u.x - 3, u.y - 21, 6, 3); }
+        if (u.hp < u.maxHp) { ctx.fillStyle = '#590d22'; ctx.fillRect(u.x - 13, u.y - 26, 26, 4); ctx.fillStyle = '#00ff88'; ctx.fillRect(u.x - 13, u.y - 26, 26 * (u.hp / u.maxHp), 4); }
+      }
+      for (let ar of arrows) { ctx.fillStyle = ar.fire ? '#ff5400' : '#f4e4bc'; ctx.fillRect(ar.x - 3, ar.y - 2, ar.fire ? 9 : 7, ar.fire ? 5 : 3); }
+      for (let p of particles) { ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 4, 4); }
+      for (let b of bolts) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(b.x + 15, 0); ctx.lineTo(b.x - 10, b.y * 0.4); ctx.lineTo(b.x + 12, b.y * 0.7); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      if (weatherMode > 0) {
+        ctx.fillStyle = weatherMode === 2 ? 'rgba(10, 15, 35, 0.32)' : 'rgba(15, 25, 45, 0.18)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = 'rgba(144, 224, 239, 0.55)'; ctx.lineWidth = 1.5;
+        for (let d of rain) { ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 2, d.y + d.l); ctx.stroke(); }
+      }
+      if (flashAlpha > 0) { ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      ctx.restore();
+    }
+    function loop() { frame++; update(); draw(); if (frame % 10 === 0) updateInspect(); requestAnimationFrame(loop); }
+    loop();
+  </script>
+</body>
+</html>
